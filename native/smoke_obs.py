@@ -7,6 +7,60 @@ import os
 import time
 
 ROOT = Path(__file__).resolve().parent
+FILTER_ID = b"stream_guard_audio_filter_v2"
+
+
+def check_source_filters(api, obs_root, open_module, init_module, create, release):
+    """Use the filter registry and real WASAPI source types without capturing a device."""
+    enumerate_filter = api("obs_enum_filter_types", C.c_bool, C.c_size_t, C.POINTER(C.c_char_p))
+    type_id = C.c_char_p()
+    index = 0
+    while enumerate_filter(index, C.byref(type_id)) and type_id.value != FILTER_ID:
+        index += 1
+    assert type_id.value == FILTER_ID, "Stream Guard is missing from OBS's filter list"
+    flags = api("obs_get_source_output_flags", C.c_uint32, C.c_char_p)(FILTER_ID)
+    assert flags == 2, f"Expected an audio-only filter, got flags {flags:#x}"
+    label = api("obs_source_get_display_name", C.c_char_p, C.c_char_p)(FILTER_ID)
+    assert label and b"Stream Guard" in label, "Missing filter menu label"
+
+    module = C.c_void_p()
+    driver = obs_root / "obs-plugins/64bit/win-wasapi.dll"
+    data = obs_root / "data/obs-plugins/win-wasapi"
+    assert open_module(C.byref(module), str(driver).encode(), str(data).encode()) == 0
+    assert init_module(module), "WASAPI source registration failed"
+    add = api("obs_source_filter_add", None, C.c_void_p, C.c_void_p)
+    remove = api("obs_source_filter_remove", None, C.c_void_p, C.c_void_p)
+    parent = api("obs_filter_get_parent", C.c_void_p, C.c_void_p)
+    lookup = api("obs_source_get_filter_by_name", C.c_void_p, C.c_void_p, C.c_char_p)
+    settings = api("obs_data_create", C.c_void_p)()
+    api("obs_data_set_string", None, C.c_void_p, C.c_char_p, C.c_char_p)(
+        settings, b"device_id", b"stream-guard-test-absent-endpoint"
+    )
+    tested = []
+    try:
+        for kind in (b"wasapi_input_capture", b"wasapi_output_capture"):
+            source = create(kind, b"Unconnected WASAPI test source", settings)
+            assert source, kind
+            try:
+                filt = create(FILTER_ID, label, None)
+                assert filt, "Could not instantiate filter selected by name"
+                try:
+                    add(source, filt)
+                    found = lookup(source, label)
+                    try:
+                        assert found == filt and parent(filt) == source, kind
+                    finally:
+                        if found:
+                            release(found)
+                        remove(source, filt)
+                finally:
+                    release(filt)
+            finally:
+                release(source)
+            tested.append(kind.decode())
+    finally:
+        api("obs_data_release", None, C.c_void_p)(settings)
+    return {"menu_label": label.decode(), "attached_to": tested}
 
 
 def main():
@@ -53,7 +107,7 @@ def main():
                            str(plugin / "data").encode())
         assert code == 0, f"obs_open_module returned {code}"
         assert init_module(module), "obs_init_module failed"
-        source = create(b"stream_guard_audio_filter_v2", b"Stream Guard isolated smoke test", None)
+        source = create(FILTER_ID, b"Stream Guard isolated smoke test", None)
         assert source, "OBS could not create the registered filter"
         status = ""
         for _ in range(60):
@@ -70,6 +124,7 @@ def main():
         assert status.startswith(("ACTIVE", "WARMUP")), status
         report = {"obs": str(args.obs), "loaded": True, "filter_created": True, "status": status,
                   "user_scenes_modified": False, "microphone_captured": False}
+        report.update(check_source_filters(api, args.obs, open_module, init_module, create, release))
         (ROOT / "test-output/obs-smoke.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report, indent=2))
         if args.audio:
