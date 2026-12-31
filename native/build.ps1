@@ -42,7 +42,7 @@ foreach ($library in @('obs','obs-frontend-api')) {
     & (Join-Path $compilerRoot 'lib.exe') /nologo /machine:x64 "/def:$buildRoot\$library.def" "/out:$buildRoot\$library.lib"
     if ($LASTEXITCODE) { throw 'Failed to create OBS import library.' }
 }
-$arguments = @('/nologo','/std:c++17','/EHsc','/utf-8','/O2','/MT','/W4','/wd4201','/DNOMINMAX',"/I$nativeRoot\vendor", "/I$nativeRoot\vendor\obs", "/I$nativeRoot\src")
+$arguments = @('/nologo','/std:c++17','/EHsc','/utf-8','/O2','/MT','/W4','/wd4201','/DNOMINMAX','/I..\vendor','/I..\vendor\obs','/I..\src')
 Push-Location $buildRoot
 try {
     $generatedDll = Join-Path $stageRoot 'stream-guard.dll'
@@ -51,12 +51,12 @@ try {
     $resourceCompiler = Join-Path $sdkRoot "bin\$sdkVersion\x64\rc.exe"
     & $resourceCompiler /nologo "/dSG_MAJOR=$($parts.Major)" "/dSG_MINOR=$($parts.Minor)" "/dSG_PATCH=$($parts.Build)" /fo plugin.res "$nativeRoot\src\plugin.rc"
     if ($LASTEXITCODE) { throw 'Windows version resource compilation failed.' }
-    & (Join-Path $compilerRoot 'cl.exe') @arguments /LD "$nativeRoot\src\plugin.cpp" "/Fe:$stageRoot\stream-guard.dll" /link plugin.res "$buildRoot\obs.lib" "$buildRoot\obs-frontend-api.lib" "/IMPLIB:$buildRoot\stream-guard.lib" /DYNAMICBASE /NXCOMPAT
+    & (Join-Path $compilerRoot 'cl.exe') @arguments /LD '..\src\plugin.cpp' "/Fe:$stageRoot\stream-guard.dll" /link plugin.res "$buildRoot\obs.lib" "$buildRoot\obs-frontend-api.lib" "/IMPLIB:$buildRoot\stream-guard.lib" /DYNAMICBASE /NXCOMPAT
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed.' }
     if ($BuildTests) {
         $testExe = Join-Path $buildRoot 'test-engine.exe'
         if (Test-Path -LiteralPath $testExe) { Remove-Item -LiteralPath $testExe -Force }
-        & (Join-Path $compilerRoot 'cl.exe') @arguments "$nativeRoot\src\test_engine.cpp" "/Fe:$testExe"
+        & (Join-Path $compilerRoot 'cl.exe') @arguments '..\src\test_engine.cpp' "/Fe:$testExe"
         if ($LASTEXITCODE) { throw 'Native engine test compilation failed.' }
     }
 } finally { Pop-Location }
