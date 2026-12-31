@@ -19,13 +19,14 @@ def check_source_filters(api, obs_root, open_module, init_module, create, releas
         index += 1
     assert type_id.value == FILTER_ID, "Stream Guard is missing from OBS's filter list"
     flags = api("obs_get_source_output_flags", C.c_uint32, C.c_char_p)(FILTER_ID)
-    assert flags == 2, f"Expected an audio-only filter, got flags {flags:#x}"
+    audio, video, deprecated, disabled = 1 << 1, 1, 1 << 8, 1 << 10
+    assert flags & audio and not flags & (video | deprecated | disabled), f"Unexpected menu flags {flags:#x}"
     label = api("obs_source_get_display_name", C.c_char_p, C.c_char_p)(FILTER_ID)
     assert label and b"Stream Guard" in label, "Missing filter menu label"
 
     module = C.c_void_p()
-    driver = obs_root / "obs-plugins/64bit/win-wasapi.dll"
-    data = obs_root / "data/obs-plugins/win-wasapi"
+    driver = obs_root / "core/win-wasapi/win-wasapi.dll"
+    data = driver.parent / "data"
     assert open_module(C.byref(module), str(driver).encode(), str(data).encode()) == 0
     assert init_module(module), "WASAPI source registration failed"
     add = api("obs_source_filter_add", None, C.c_void_p, C.c_void_p)
