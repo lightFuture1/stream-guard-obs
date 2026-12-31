@@ -1,0 +1,43 @@
+name: Windows OBS build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch official OBS Studio x64
+        run: |
+          $asset = 'OBS-Studio-33.0.3-Windows-x64.zip'
+          $zip = Join-Path $env:RUNNER_TEMP $asset
+          curl.exe -fsSL --retry 3 "https://github.com/obsproject/obs-studio/releases/download/33.0.3/$asset" -o $zip
+          if ($LASTEXITCODE) { throw 'OBS download failed' }
+          if ((Get-FileHash $zip).Hash -ne '18a68c325adbda6f6082d5281021a8d1e35a6432842800618e8690b71925c107') { throw 'OBS download checksum mismatch' }
+          $obs = Join-Path $env:RUNNER_TEMP 'obs'
+          Expand-Archive $zip $obs
+          $dll = Get-ChildItem $obs -Recurse -Filter obs.dll -File | Select-Object -First 1
+          if (-not $dll) { throw 'Missing OBS runtime' }
+          "SG_OBS=$($dll.Directory.Parent.Parent.FullName)" >> $env:GITHUB_ENV
+      - name: Prepare build headers and runtime data
+        run: |
+          py -3.12 -m venv .venv
+          if ($LASTEXITCODE) { throw 'Python 3.12 x64 is required' }
+          .\.venv\Scripts\python -m pip install vosk==0.3.45
+          if ($LASTEXITCODE) { throw 'Vosk installation failed' }
+          .\.venv\Scripts\python native/bootstrap.py
+          if ($LASTEXITCODE) { throw 'Header download failed' }
+          .\.venv\Scripts\python download_models.py
+      - name: Compile plugin and verify resources
+        run: |
+          .\native\build.ps1 -ObsDirectory $env:SG_OBS -BuildTests
+          .\native\check-release.ps1
+      - name: Load filter into OBS with isolated settings
+        run: .\.venv\Scripts\python native/smoke_obs.py --obs "$env:SG_OBS"

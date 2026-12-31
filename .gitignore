@@ -1,0 +1,8 @@
+models/
+.venv/
+__pycache__/
+settings.json
+*.wav
+build/
+dist/
+.tmp/

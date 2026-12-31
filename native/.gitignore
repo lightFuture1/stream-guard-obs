@@ -1,0 +1,6 @@
+vendor/
+tools/
+build/
+stage/
+stage-*/
+test-output/

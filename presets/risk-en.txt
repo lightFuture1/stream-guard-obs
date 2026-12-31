@@ -1,0 +1,24 @@
+# Unofficial preventive moderation vocabulary, not Twitch's internal list.
+# Curated from public moderation lists; see SOURCES.md.
+nigger*
+nigga*
+faggot*
+fag
+fags
+kike*
+chink
+chinks
+beaner*
+wetback*
+raghead*
+towelhead*
+spic
+spics
+tranny
+trannies
+retard
+retards
+retarded
+kill yourself
+kill yourselves
+go kill yourself

@@ -1,0 +1,6 @@
+{
+  "version": "0.3.0",
+  "minimum_obs_major": 33,
+  "module": "stream-guard",
+  "filter_id": "stream_guard_audio_filter_v2"
+}
