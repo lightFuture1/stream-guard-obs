@@ -19,7 +19,12 @@ $vsRoot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Comp
 if (-not $vsRoot) { throw 'Visual Studio C++ Build Tools are required to build from source.' }
 $toolRoot = (Get-ChildItem -LiteralPath (Join-Path $vsRoot 'VC\Tools\MSVC') -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
 $sdkRoot = 'C:\Program Files (x86)\Windows Kits\10'
-$sdkVersion = (Get-ChildItem -LiteralPath (Join-Path $sdkRoot 'Include') -Directory | Sort-Object Name -Descending | Select-Object -First 1).Name
+$sdkVersion = (Get-ChildItem -LiteralPath (Join-Path $sdkRoot 'Include') -Directory | Where-Object {
+    $_.Name -match '^10\.\d+\.\d+\.\d+$' -and
+    (Test-Path -LiteralPath (Join-Path $sdkRoot "bin\$($_.Name)\x64\rc.exe")) -and
+    (Test-Path -LiteralPath (Join-Path $sdkRoot "Lib\$($_.Name)\um\x64\kernel32.lib"))
+} | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
+if (-not $sdkVersion) { throw 'A Windows SDK with x64 libraries and the resource compiler is required.' }
 $env:INCLUDE = @((Join-Path $toolRoot 'include'),(Join-Path $sdkRoot "Include\$sdkVersion\ucrt"),(Join-Path $sdkRoot "Include\$sdkVersion\shared"),(Join-Path $sdkRoot "Include\$sdkVersion\um")) -join ';'
 $env:LIB = @((Join-Path $toolRoot 'lib\x64'),(Join-Path $sdkRoot "Lib\$sdkVersion\ucrt\x64"),(Join-Path $sdkRoot "Lib\$sdkVersion\um\x64")) -join ';'
 $compilerRoot = Join-Path $toolRoot 'bin\Hostx64\x64'
